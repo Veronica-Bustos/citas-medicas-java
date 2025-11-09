@@ -3,12 +3,37 @@
  */
 package com.veronica.citasmedicas;
 
+import com.veronica.citasmedicas.utils.JPAUtil;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityTransaction;
+
 public class App {
     public String getGreeting() {
         return "Hello World!";
     }
 
+    public void probarConexion() {
+        EntityManager em = JPAUtil.getEntityManagerFactory().createEntityManager();
+        EntityTransaction et = em.getTransaction();
+
+        try {
+            et.begin();
+            System.out.println("Conexión exitosa a la base de datos.");
+            et.commit();
+        } catch (Exception e) {
+            if (et.isActive()) {
+                et.rollback();
+            }
+            System.err.println("Error al probar la conexión: " + e.getMessage());
+        } finally {
+            em.close();
+            JPAUtil.close();
+        }
+    }
+
     public static void main(String[] args) {
         System.out.println(new App().getGreeting());
+        new App().probarConexion();
     }
 }

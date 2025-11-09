@@ -23,6 +23,18 @@ dependencies {
 
     // This dependency is used by the application.
     implementation libs.guava
+    
+    // https://mvnrepository.com/artifact/org.hibernate.orm/hibernate-core
+    implementation("org.hibernate.orm:hibernate-core:7.1.7.Final")
+
+    // https://mvnrepository.com/artifact/org.hibernate/hibernate-hikaricp
+    implementation("org.hibernate:hibernate-hikaricp:7.1.7.Final")
+
+    // https://mvnrepository.com/artifact/mysql/mysql-connector-java
+    implementation("mysql:mysql-connector-java:8.0.33")
+
+    // https://mvnrepository.com/artifact/ch.qos.logback/logback-classic
+    implementation("ch.qos.logback:logback-classic:1.5.20")
 }
 
 // Apply a specific Java toolchain to ease working on different environments.
