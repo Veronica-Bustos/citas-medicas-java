@@ -3,12 +3,28 @@
  */
 package com.veronica.citasmedicas;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+
+import com.formdev.flatlaf.intellijthemes.FlatCarbonIJTheme;
+import com.veronica.citasmedicas.models.Cita;
+import com.veronica.citasmedicas.models.Especialidad;
+import com.veronica.citasmedicas.models.Hospital;
+import com.veronica.citasmedicas.models.Medico;
+import com.veronica.citasmedicas.models.MedicoEspecialidad;
+import com.veronica.citasmedicas.models.MedicoHospital;
+import com.veronica.citasmedicas.models.Paciente;
+import com.veronica.citasmedicas.models.SeguroMedico;
 import com.veronica.citasmedicas.utils.JPAUtil;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityTransaction;
 
 public class App {
+
     public String getGreeting() {
         return "Hello World!";
     }
@@ -28,12 +44,208 @@ public class App {
             System.err.println("Error al probar la conexión: " + e.getMessage());
         } finally {
             em.close();
-            JPAUtil.close();
+            // No cerrar JPAUtil aquí para poder reutilizarlo en otras pruebas
+        }
+    }
+
+    public void probarEntidadesYRelaciones() {
+        EntityManager em = JPAUtil.getEntityManagerFactory().createEntityManager();
+        EntityTransaction et = em.getTransaction();
+
+        try {
+            et.begin();
+            System.out.println("Iniciando pruebas de entidades y relaciones...");
+
+            // Buscar o crear especialidades
+            Especialidad cardiologia = em.createQuery("SELECT e FROM Especialidad e WHERE e.nombreEspecialidad = :nombre", Especialidad.class)
+                    .setParameter("nombre", "Cardiología")
+                    .getResultList().stream().findFirst().orElse(null);
+            if (cardiologia == null) {
+                cardiologia = new Especialidad("Cardiología", "Especialidad médica que se ocupa del corazón");
+                em.persist(cardiologia);
+                System.out.println("Especialidad creada: " + cardiologia.getNombreEspecialidad());
+            } else {
+                System.out.println("Especialidad ya existe: " + cardiologia.getNombreEspecialidad());
+            }
+
+            Especialidad pediatria = em.createQuery("SELECT e FROM Especialidad e WHERE e.nombreEspecialidad = :nombre", Especialidad.class)
+                    .setParameter("nombre", "Pediatría")
+                    .getResultList().stream().findFirst().orElse(null);
+            if (pediatria == null) {
+                pediatria = new Especialidad("Pediatría", "Especialidad médica que se ocupa de los niños");
+                em.persist(pediatria);
+                System.out.println("Especialidad creada: " + pediatria.getNombreEspecialidad());
+            } else {
+                System.out.println("Especialidad ya existe: " + pediatria.getNombreEspecialidad());
+            }
+
+            // Buscar o crear hospital
+            Hospital hospitalCentral = em.createQuery("SELECT h FROM Hospital h WHERE h.nombreHospital = :nombre", Hospital.class)
+                    .setParameter("nombre", "Hospital Central")
+                    .getResultList().stream().findFirst().orElse(null);
+            if (hospitalCentral == null) {
+                hospitalCentral = new Hospital("Hospital Central", "Calle Principal 123", "555-0123", "info@hospitalcentral.com", "Bogotá", "Cundinamarca", "Colombia");
+                em.persist(hospitalCentral);
+                System.out.println("Hospital creado: " + hospitalCentral.getNombreHospital());
+            } else {
+                System.out.println("Hospital ya existe: " + hospitalCentral.getNombreHospital());
+            }
+
+            // Buscar o crear médico
+            Medico drPerez = em.createQuery("SELECT m FROM Medico m WHERE m.email = :email", Medico.class)
+                    .setParameter("email", "juan.perez@email.com")
+                    .getResultList().stream().findFirst().orElse(null);
+            if (drPerez == null) {
+                drPerez = new Medico("Juan", "Pérez", "juan.perez@email.com", "555-0456", "MP12345");
+                em.persist(drPerez);
+                System.out.println("Médico creado: Dr. " + drPerez.getNombre() + " " + drPerez.getApellido());
+            } else {
+                System.out.println("Médico ya existe: Dr. " + drPerez.getNombre() + " " + drPerez.getApellido());
+            }
+
+            // Buscar o crear paciente
+            Paciente pacienteMaria = em.createQuery("SELECT p FROM Paciente p WHERE p.email = :email", Paciente.class)
+                    .setParameter("email", "maria.garcia@email.com")
+                    .getResultList().stream().findFirst().orElse(null);
+            if (pacienteMaria == null) {
+                pacienteMaria = new Paciente("María", "García", "maria.garcia@email.com", "555-0789", LocalDate.of(1985, 5, 15), "Avenida Siempre Viva 456", Paciente.Genero.femenino);
+                em.persist(pacienteMaria);
+                System.out.println("Paciente creada: " + pacienteMaria.getNombre() + " " + pacienteMaria.getApellido());
+            } else {
+                System.out.println("Paciente ya existe: " + pacienteMaria.getNombre() + " " + pacienteMaria.getApellido());
+            }
+
+            // Verificar y crear relaciones médico-especialidad
+            MedicoEspecialidad me1 = em.createQuery("SELECT me FROM MedicoEspecialidad me WHERE me.medico.idMedico = :idMedico AND me.especialidad.idEspecialidad = :idEspecialidad", MedicoEspecialidad.class)
+                    .setParameter("idMedico", drPerez.getIdMedico())
+                    .setParameter("idEspecialidad", cardiologia.getIdEspecialidad())
+                    .getResultList().stream().findFirst().orElse(null);
+            if (me1 == null) {
+                me1 = new MedicoEspecialidad(drPerez, cardiologia, true);
+                em.persist(me1);
+                System.out.println("Relación médico-especialidad creada (Cardiología principal)");
+            }
+
+            MedicoEspecialidad me2 = em.createQuery("SELECT me FROM MedicoEspecialidad me WHERE me.medico.idMedico = :idMedico AND me.especialidad.idEspecialidad = :idEspecialidad", MedicoEspecialidad.class)
+                    .setParameter("idMedico", drPerez.getIdMedico())
+                    .setParameter("idEspecialidad", pediatria.getIdEspecialidad())
+                    .getResultList().stream().findFirst().orElse(null);
+            if (me2 == null) {
+                me2 = new MedicoEspecialidad(drPerez, pediatria, false);
+                em.persist(me2);
+                System.out.println("Relación médico-especialidad creada (Pediatría)");
+            }
+
+            // Verificar y crear horarios médico-hospital
+            MedicoHospital mh1 = em.createQuery("SELECT mh FROM MedicoHospital mh WHERE mh.medico.idMedico = :idMedico AND mh.hospital.idHospital = :idHospital AND mh.diaSemana = :dia AND mh.horaInicio = :horaInicio", MedicoHospital.class)
+                    .setParameter("idMedico", drPerez.getIdMedico())
+                    .setParameter("idHospital", hospitalCentral.getIdHospital())
+                    .setParameter("dia", MedicoHospital.DiaSemana.lunes)
+                    .setParameter("horaInicio", LocalTime.of(8, 0))
+                    .getResultList().stream().findFirst().orElse(null);
+            if (mh1 == null) {
+                mh1 = new MedicoHospital(drPerez, hospitalCentral, MedicoHospital.DiaSemana.lunes, LocalTime.of(8, 0), LocalTime.of(16, 0), "Consultorio 101");
+                em.persist(mh1);
+                System.out.println("Horario médico-hospital creado (Lunes)");
+            }
+
+            MedicoHospital mh2 = em.createQuery("SELECT mh FROM MedicoHospital mh WHERE mh.medico.idMedico = :idMedico AND mh.hospital.idHospital = :idHospital AND mh.diaSemana = :dia AND mh.horaInicio = :horaInicio", MedicoHospital.class)
+                    .setParameter("idMedico", drPerez.getIdMedico())
+                    .setParameter("idHospital", hospitalCentral.getIdHospital())
+                    .setParameter("dia", MedicoHospital.DiaSemana.martes)
+                    .setParameter("horaInicio", LocalTime.of(8, 0))
+                    .getResultList().stream().findFirst().orElse(null);
+            if (mh2 == null) {
+                mh2 = new MedicoHospital(drPerez, hospitalCentral, MedicoHospital.DiaSemana.martes, LocalTime.of(8, 0), LocalTime.of(16, 0), "Consultorio 101");
+                em.persist(mh2);
+                System.out.println("Horario médico-hospital creado (Martes)");
+            }
+
+            // Verificar y crear seguro médico
+            SeguroMedico seguroMaria = em.createQuery("SELECT s FROM SeguroMedico s WHERE s.paciente.idPaciente = :idPaciente AND s.numeroPoliza = :poliza", SeguroMedico.class)
+                    .setParameter("idPaciente", pacienteMaria.getIdPaciente())
+                    .setParameter("poliza", "POL-001")
+                    .getResultList().stream().findFirst().orElse(null);
+            if (seguroMaria == null) {
+                seguroMaria = new SeguroMedico(pacienteMaria, "Seguros Vida", "POL-001", LocalDate.of(2023, 1, 1), LocalDate.of(2024, 12, 31), "Cobertura completa", true);
+                em.persist(seguroMaria);
+                System.out.println("Seguro médico creado para paciente");
+            } else {
+                System.out.println("Seguro médico ya existe para paciente");
+            }
+
+            // Verificar y crear cita
+            Cita cita1 = em.createQuery("SELECT c FROM Cita c WHERE c.paciente.idPaciente = :idPaciente AND c.medico.idMedico = :idMedico AND c.fechaHora = :fechaHora", Cita.class)
+                    .setParameter("idPaciente", pacienteMaria.getIdPaciente())
+                    .setParameter("idMedico", drPerez.getIdMedico())
+                    .setParameter("fechaHora", LocalDateTime.of(2025, 11, 15, 10, 0))
+                    .getResultList().stream().findFirst().orElse(null);
+            if (cita1 == null) {
+                cita1 = new Cita(pacienteMaria, drPerez, hospitalCentral, cardiologia, LocalDateTime.of(2025, 11, 15, 10, 0), 30, Cita.EstadoCita.confirmada, "Consulta de rutina", "Paciente refiere dolor en pecho", BigDecimal.valueOf(50000.00));
+                em.persist(cita1);
+                System.out.println("Cita creada para el " + cita1.getFechaHora());
+            } else {
+                System.out.println("Cita ya existe para el " + cita1.getFechaHora());
+            }
+
+            et.commit();
+            System.out.println("Todas las entidades y relaciones persistidas exitosamente.");
+
+            // Ahora probar consultas
+            System.out.println("\n--- Probando consultas ---");
+
+            // Buscar médico por ID
+            Medico medicoEncontrado = em.find(Medico.class, drPerez.getIdMedico());
+            System.out.println("Médico encontrado: " + medicoEncontrado.getNombre() + " " + medicoEncontrado.getApellido());
+
+            // Buscar todas las especialidades de un médico
+            List<MedicoEspecialidad> especialidadesMedico = em.createQuery("SELECT me FROM MedicoEspecialidad me WHERE me.medico.idMedico = :idMedico", MedicoEspecialidad.class)
+                    .setParameter("idMedico", drPerez.getIdMedico())
+                    .getResultList();
+            System.out.println("Especialidades del médico:");
+            for (MedicoEspecialidad me : especialidadesMedico) {
+                System.out.println("  - " + me.getEspecialidad().getNombreEspecialidad() + " (Principal: " + me.getPrincipal() + ")");
+            }
+
+            // Buscar citas de un paciente
+            List<Cita> citasPaciente = em.createQuery("SELECT c FROM Cita c WHERE c.paciente.idPaciente = :idPaciente", Cita.class)
+                    .setParameter("idPaciente", pacienteMaria.getIdPaciente())
+                    .getResultList();
+            System.out.println("Citas del paciente:");
+            for (Cita c : citasPaciente) {
+                System.out.println("  - " + c.getFechaHora() + " con " + c.getMedico().getNombre() + " " + c.getMedico().getApellido());
+            }
+
+            // Buscar seguros de un paciente
+            List<SeguroMedico> segurosPaciente = em.createQuery("SELECT s FROM SeguroMedico s WHERE s.paciente.idPaciente = :idPaciente", SeguroMedico.class)
+                    .setParameter("idPaciente", pacienteMaria.getIdPaciente())
+                    .getResultList();
+            System.out.println("Seguros del paciente:");
+            for (SeguroMedico s : segurosPaciente) {
+                System.out.println("  - " + s.getNombreSeguro() + " (Activo: " + s.getActivo() + ")");
+            }
+
+            System.out.println("Pruebas de entidades y relaciones completadas exitosamente.");
+
+        } catch (Exception e) {
+            if (et.isActive()) {
+                et.rollback();
+            }
+            System.err.println("Error al probar entidades y relaciones: " + e.getMessage());
+            e.printStackTrace();
+        } finally {
+            em.close();
         }
     }
 
     public static void main(String[] args) {
-        System.out.println(new App().getGreeting());
-        new App().probarConexion();
+        // Set carbon look and feel
+        try {
+            FlatCarbonIJTheme.setup();
+        } catch (Exception e) {
+            System.out.println("Error look and feel");
+        }
+
+        new SistemaCitasApp().setVisible(true);
     }
 }

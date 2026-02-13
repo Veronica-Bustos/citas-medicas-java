@@ -35,6 +35,12 @@ dependencies {
 
     // https://mvnrepository.com/artifact/ch.qos.logback/logback-classic
     implementation("ch.qos.logback:logback-classic:1.5.20")
+
+    // https://mvnrepository.com/artifact/com.formdev/flatlaf
+    implementation("com.formdev:flatlaf:3.6.2")
+    
+    // Themes
+    implementation("com.formdev:flatlaf-intellij-themes:3.6.2")
 }
 
 // Apply a specific Java toolchain to ease working on different environments.

@@ -9,13 +9,21 @@
         <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
         
         <!-- Entidades -->
-        <!-- <class>com.veronica.citasmedicas.models.MiModelo</class> -->
+        <class>com.veronica.citasmedicas.models.Especialidad</class>
+        <class>com.veronica.citasmedicas.models.Hospital</class>
+        <class>com.veronica.citasmedicas.models.Medico</class>
+        <class>com.veronica.citasmedicas.models.Paciente</class>
+        <class>com.veronica.citasmedicas.models.Cita</class>
+        <class>com.veronica.citasmedicas.models.SeguroMedico</class>
+        <class>com.veronica.citasmedicas.models.HistorialCita</class>
+        <class>com.veronica.citasmedicas.models.MedicoEspecialidad</class>
+        <class>com.veronica.citasmedicas.models.MedicoHospital</class>
         
         <properties>
             <!-- Configuración de conexión MySQL -->
             <property name="jakarta.persistence.jdbc.driver" value="com.mysql.cj.jdbc.Driver"/>
-            <property name="jakarta.persistence.jdbc.url" value="jdbc:mysql://127.0.0.1:3306/citas_medicas_db?useSSL=false&amp;serverTimezone=UTC&amp;allowPublicKeyRetrieval=true"/>
-            <property name="jakarta.persistence.jdbc.user" value="app"/>
+            <property name="jakarta.persistence.jdbc.url" value="jdbc:mysql://127.0.0.1:3306/citas_medicas_db?useSSL=false&amp;useUnicode=true&amp;characterEncoding=UTF-8&amp;serverTimezone=UTC&amp;allowPublicKeyRetrieval=true"/>
+            <property name="jakarta.persistence.jdbc.user" value="dbuser"/>
             <property name="jakarta.persistence.jdbc.password" value="password"/>
             
             <!-- Configuración Hibernate -->
