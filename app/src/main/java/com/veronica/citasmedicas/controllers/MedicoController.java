@@ -271,4 +271,207 @@ public class MedicoController {
             em.close();
         }
     }
+
+    /**
+     * Actualiza campos básicos del médico
+     * @param medico Médico con datos actualizados
+     * @return Médico actualizado o null si email/cédula ya existen en otro registro
+     */
+    public Medico actualizarMedico(Medico medico) {
+        EntityManager em = JPAUtil.getEntityManager();
+        EntityTransaction et = em.getTransaction();
+
+        try {
+            et.begin();
+
+            Long emailCount = em.createQuery(
+                "SELECT COUNT(m) FROM Medico m WHERE m.email = :email AND m.idMedico != :id", Long.class)
+                .setParameter("email", medico.getEmail())
+                .setParameter("id", medico.getIdMedico())
+                .getSingleResult();
+
+            Long cedulaCount = em.createQuery(
+                "SELECT COUNT(m) FROM Medico m WHERE m.cedulaProfesional = :cedula AND m.idMedico != :id", Long.class)
+                .setParameter("cedula", medico.getCedulaProfesional())
+                .setParameter("id", medico.getIdMedico())
+                .getSingleResult();
+
+            if (emailCount > 0 || cedulaCount > 0) {
+                return null;
+            }
+
+            Medico medicoActualizado = em.merge(medico);
+            et.commit();
+            return medicoActualizado;
+
+        } catch (Exception e) {
+            if (et.isActive()) {
+                et.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Elimina un médico y sus relaciones
+     * @param idMedico ID del médico
+     * @return true si se eliminó, false si tiene citas activas
+     */
+    public boolean eliminarMedico(int idMedico) {
+        EntityManager em = JPAUtil.getEntityManager();
+        EntityTransaction et = em.getTransaction();
+
+        try {
+            et.begin();
+
+            // Verificar que no tenga citas activas
+            Long citasActivas = em.createQuery(
+                "SELECT COUNT(c) FROM Cita c WHERE c.medico.idMedico = :id " +
+                "AND c.estado IN ('pendiente', 'confirmada')", Long.class)
+                .setParameter("id", idMedico)
+                .getSingleResult();
+
+            if (citasActivas > 0) {
+                return false;
+            }
+
+            // Eliminar historial de citas del médico
+            em.createQuery("DELETE FROM HistorialCita hc WHERE hc.cita.idCita IN " +
+                "(SELECT c.idCita FROM Cita c WHERE c.medico.idMedico = :id)")
+                .setParameter("id", idMedico)
+                .executeUpdate();
+
+            // Eliminar citas del médico
+            em.createQuery("DELETE FROM Cita c WHERE c.medico.idMedico = :id")
+                .setParameter("id", idMedico)
+                .executeUpdate();
+
+            // Eliminar horarios
+            em.createQuery("DELETE FROM MedicoHospital mh WHERE mh.medico.idMedico = :id")
+                .setParameter("id", idMedico)
+                .executeUpdate();
+
+            // Eliminar especialidades
+            em.createQuery("DELETE FROM MedicoEspecialidad me WHERE me.medico.idMedico = :id")
+                .setParameter("id", idMedico)
+                .executeUpdate();
+
+            // Eliminar médico
+            Medico medico = em.find(Medico.class, idMedico);
+            if (medico != null) {
+                em.remove(medico);
+            }
+
+            et.commit();
+            return true;
+
+        } catch (Exception e) {
+            if (et.isActive()) {
+                et.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Agrega una especialidad al médico
+     * @param idMedico ID del médico
+     * @param idEspecialidad ID de la especialidad
+     * @param principal Si es la especialidad principal
+     * @return true si se agregó correctamente
+     */
+    public boolean agregarEspecialidad(int idMedico, int idEspecialidad, boolean principal) {
+        EntityManager em = JPAUtil.getEntityManager();
+        EntityTransaction et = em.getTransaction();
+
+        try {
+            et.begin();
+
+            Medico medico = em.find(Medico.class, idMedico);
+            Especialidad especialidad = em.find(Especialidad.class, idEspecialidad);
+            if (medico == null || especialidad == null) {
+                return false;
+            }
+
+            if (principal) {
+                em.createQuery("UPDATE MedicoEspecialidad me SET me.principal = false WHERE me.medico.idMedico = :id")
+                    .setParameter("id", idMedico)
+                    .executeUpdate();
+            }
+
+            MedicoEspecialidad me = new MedicoEspecialidad(medico, especialidad, principal);
+            em.persist(me);
+            et.commit();
+            return true;
+
+        } catch (Exception e) {
+            if (et.isActive()) {
+                et.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Remueve una especialidad del médico
+     * @param idMedico ID del médico
+     * @param idEspecialidad ID de la especialidad
+     * @return true si se removió correctamente
+     */
+    public boolean removerEspecialidad(int idMedico, int idEspecialidad) {
+        EntityManager em = JPAUtil.getEntityManager();
+        EntityTransaction et = em.getTransaction();
+
+        try {
+            et.begin();
+
+            // Verificar si era la principal
+            List<MedicoEspecialidad> registros = em.createQuery(
+                "SELECT me FROM MedicoEspecialidad me WHERE me.medico.idMedico = :idMedico " +
+                "AND me.especialidad.idEspecialidad = :idEsp", MedicoEspecialidad.class)
+                .setParameter("idMedico", idMedico)
+                .setParameter("idEsp", idEspecialidad)
+                .getResultList();
+
+            boolean eraPrincipal = !registros.isEmpty() && Boolean.TRUE.equals(registros.get(0).getPrincipal());
+
+            int deleted = em.createQuery(
+                "DELETE FROM MedicoEspecialidad me WHERE me.medico.idMedico = :idMedico " +
+                "AND me.especialidad.idEspecialidad = :idEsp")
+                .setParameter("idMedico", idMedico)
+                .setParameter("idEsp", idEspecialidad)
+                .executeUpdate();
+
+            // Si era la principal, asignar la primera restante como principal
+            if (eraPrincipal && deleted > 0) {
+                List<MedicoEspecialidad> restantes = em.createQuery(
+                    "SELECT me FROM MedicoEspecialidad me WHERE me.medico.idMedico = :idMedico " +
+                    "ORDER BY me.especialidad.nombreEspecialidad", MedicoEspecialidad.class)
+                    .setParameter("idMedico", idMedico)
+                    .setMaxResults(1)
+                    .getResultList();
+
+                if (!restantes.isEmpty()) {
+                    restantes.get(0).setPrincipal(true);
+                }
+            }
+
+            et.commit();
+            return deleted > 0;
+
+        } catch (Exception e) {
+            if (et.isActive()) {
+                et.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
+        }
+    }
 }

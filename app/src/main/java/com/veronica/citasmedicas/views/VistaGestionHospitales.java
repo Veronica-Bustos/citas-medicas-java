@@ -8,21 +8,29 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JTree;
 import javax.swing.ListSelectionModel;
+import javax.swing.SpinnerDateModel;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
@@ -30,6 +38,8 @@ import javax.swing.tree.DefaultTreeModel;
 import com.veronica.citasmedicas.SistemaCitasApp;
 import com.veronica.citasmedicas.models.Hospital;
 import com.veronica.citasmedicas.models.Medico;
+import com.veronica.citasmedicas.models.MedicoHospital;
+import com.veronica.citasmedicas.models.MedicoHospital.DiaSemana;
 
 /**
  * Vista para gestionar hospitales y sus relaciones con médicos
@@ -240,6 +250,11 @@ public class VistaGestionHospitales extends JPanel {
         panelBotonesMedicos.add(btnAsignarMedico);
         panelBotonesMedicos.add(btnRemoverMedico);
         panelMedicos.add(panelBotonesMedicos, BorderLayout.SOUTH);
+
+        // Habilitar botón remover cuando se selecciona un médico
+        tablaMedicos.getSelectionModel().addListSelectionListener(e -> {
+            btnRemoverMedico.setEnabled(tablaMedicos.getSelectedRow() >= 0 && hospitalSeleccionado != null);
+        });
 
         panel.add(panelMedicos, BorderLayout.CENTER);
 
@@ -500,11 +515,154 @@ public class VistaGestionHospitales extends JPanel {
      * Asigna un médico al hospital
      */
     private void asignarMedico() {
-        // TODO: Implementar diálogo de asignación de médico con horarios
-        JOptionPane.showMessageDialog(this,
-            "Asignación de médicos próximamente disponible.",
-            "Próximamente",
-            JOptionPane.INFORMATION_MESSAGE);
+        if (hospitalSeleccionado == null) return;
+
+        try {
+            // Obtener médicos ya asignados para excluirlos
+            List<Medico> medicosAsignados = appPrincipal.getHospitalController()
+                .obtenerMedicosPorHospital(hospitalSeleccionado.getIdHospital());
+            List<Integer> idsAsignados = new ArrayList<>();
+            for (Medico m : medicosAsignados) {
+                idsAsignados.add(m.getIdMedico());
+            }
+
+            // Obtener todos los médicos y filtrar los no asignados
+            List<Medico> todosMedicos = appPrincipal.getMedicoController().listarMedicos();
+            List<Medico> medicosDisponibles = new ArrayList<>();
+            for (Medico m : todosMedicos) {
+                if (!idsAsignados.contains(m.getIdMedico())) {
+                    medicosDisponibles.add(m);
+                }
+            }
+
+            if (medicosDisponibles.isEmpty()) {
+                JOptionPane.showMessageDialog(this,
+                    "Todos los médicos ya están asignados a este hospital.",
+                    "Sin médicos disponibles", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+
+            // Crear diálogo de asignación
+            JFrame parent = (JFrame) SwingUtilities.getWindowAncestor(this);
+            JDialog dialogo = new JDialog(parent, "Asignar Médico a " + hospitalSeleccionado.getNombreHospital(), true);
+            dialogo.setLayout(new BorderLayout());
+            dialogo.setSize(450, 350);
+            dialogo.setLocationRelativeTo(this);
+
+            JPanel panelForm = new JPanel(new GridBagLayout());
+            panelForm.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+            GridBagConstraints gbc = new GridBagConstraints();
+            gbc.insets = new Insets(5, 5, 5, 5);
+            gbc.anchor = GridBagConstraints.WEST;
+
+            // Médico
+            gbc.gridx = 0; gbc.gridy = 0;
+            panelForm.add(new JLabel("Médico:"), gbc);
+            gbc.gridx = 1; gbc.fill = GridBagConstraints.HORIZONTAL; gbc.weightx = 1.0;
+            JComboBox<String> comboMedico = new JComboBox<>();
+            for (Medico m : medicosDisponibles) {
+                comboMedico.addItem(m.getNombre() + " " + m.getApellido());
+            }
+            panelForm.add(comboMedico, gbc);
+
+            // Día
+            gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0.0;
+            panelForm.add(new JLabel("Día:"), gbc);
+            gbc.gridx = 1; gbc.fill = GridBagConstraints.HORIZONTAL; gbc.weightx = 1.0;
+            JComboBox<String> comboDia = new JComboBox<>();
+            for (DiaSemana dia : DiaSemana.values()) {
+                comboDia.addItem(dia.name());
+            }
+            panelForm.add(comboDia, gbc);
+
+            // Hora inicio
+            gbc.gridx = 0; gbc.gridy = 2; gbc.weightx = 0.0;
+            panelForm.add(new JLabel("Hora Inicio:"), gbc);
+            gbc.gridx = 1; gbc.fill = GridBagConstraints.HORIZONTAL; gbc.weightx = 1.0;
+            JSpinner spinnerInicio = new JSpinner(new SpinnerDateModel());
+            JSpinner.DateEditor editorInicio = new JSpinner.DateEditor(spinnerInicio, "HH:mm");
+            spinnerInicio.setEditor(editorInicio);
+            panelForm.add(spinnerInicio, gbc);
+
+            // Hora fin
+            gbc.gridx = 0; gbc.gridy = 3; gbc.weightx = 0.0;
+            panelForm.add(new JLabel("Hora Fin:"), gbc);
+            gbc.gridx = 1; gbc.fill = GridBagConstraints.HORIZONTAL; gbc.weightx = 1.0;
+            JSpinner spinnerFin = new JSpinner(new SpinnerDateModel());
+            JSpinner.DateEditor editorFin = new JSpinner.DateEditor(spinnerFin, "HH:mm");
+            spinnerFin.setEditor(editorFin);
+            panelForm.add(spinnerFin, gbc);
+
+            // Consultorio
+            gbc.gridx = 0; gbc.gridy = 4; gbc.weightx = 0.0;
+            panelForm.add(new JLabel("Consultorio:"), gbc);
+            gbc.gridx = 1; gbc.fill = GridBagConstraints.HORIZONTAL; gbc.weightx = 1.0;
+            JTextField txtConsultorio = new JTextField(15);
+            panelForm.add(txtConsultorio, gbc);
+
+            dialogo.add(panelForm, BorderLayout.CENTER);
+
+            JPanel panelBtns = new JPanel(new FlowLayout());
+            JButton btnAceptar = new JButton("Asignar");
+            btnAceptar.addActionListener(ev -> {
+                try {
+                    Medico medicoSel = medicosDisponibles.get(comboMedico.getSelectedIndex());
+                    DiaSemana dia = DiaSemana.valueOf((String) comboDia.getSelectedItem());
+
+                    java.util.Date dInicio = (java.util.Date) spinnerInicio.getValue();
+                    java.util.Date dFin = (java.util.Date) spinnerFin.getValue();
+                    @SuppressWarnings("deprecation")
+                    LocalTime horaInicio = LocalTime.of(dInicio.getHours(), dInicio.getMinutes());
+                    @SuppressWarnings("deprecation")
+                    LocalTime horaFin = LocalTime.of(dFin.getHours(), dFin.getMinutes());
+
+                    if (!horaFin.isAfter(horaInicio)) {
+                        JOptionPane.showMessageDialog(dialogo,
+                            "La hora fin debe ser posterior a la hora inicio.",
+                            "Error", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
+
+                    String consultorio = txtConsultorio.getText().trim();
+
+                    // Obtener horarios actuales del médico y agregar el nuevo
+                    List<MedicoHospital> horariosActuales = appPrincipal.getMedicoController()
+                        .obtenerHospitalesDondeTrabaja(medicoSel.getIdMedico());
+                    List<MedicoHospital> nuevosHorarios = new ArrayList<>(horariosActuales);
+                    MedicoHospital nuevoHorario = new MedicoHospital(
+                        null, hospitalSeleccionado, dia, horaInicio, horaFin,
+                        consultorio.isEmpty() ? null : consultorio);
+                    nuevosHorarios.add(nuevoHorario);
+
+                    boolean exito = appPrincipal.getMedicoController()
+                        .actualizarDisponibilidad(medicoSel.getIdMedico(), nuevosHorarios);
+
+                    if (exito) {
+                        JOptionPane.showMessageDialog(dialogo,
+                            "Médico asignado correctamente.",
+                            "Éxito", JOptionPane.INFORMATION_MESSAGE);
+                        dialogo.dispose();
+                        cargarMedicosHospital(hospitalSeleccionado.getIdHospital());
+                    }
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(dialogo,
+                        "Error al asignar médico: " + ex.getMessage(),
+                        "Error", JOptionPane.ERROR_MESSAGE);
+                }
+            });
+            JButton btnCancelar = new JButton("Cancelar");
+            btnCancelar.addActionListener(ev -> dialogo.dispose());
+            panelBtns.add(btnAceptar);
+            panelBtns.add(btnCancelar);
+            dialogo.add(panelBtns, BorderLayout.SOUTH);
+
+            dialogo.setVisible(true);
+
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this,
+                "Error al preparar asignación: " + e.getMessage(),
+                "Error", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     /**
@@ -512,15 +670,42 @@ public class VistaGestionHospitales extends JPanel {
      */
     private void removerMedico() {
         int filaSeleccionada = tablaMedicos.getSelectedRow();
-        if (filaSeleccionada < 0) {
+        if (filaSeleccionada < 0 || hospitalSeleccionado == null) {
             return;
         }
 
-        // TODO: Implementar remoción de médico
-        JOptionPane.showMessageDialog(this,
-            "Remoción de médicos próximamente disponible.",
-            "Próximamente",
-            JOptionPane.INFORMATION_MESSAGE);
+        int idMedico = (Integer) modeloTablaMedicos.getValueAt(filaSeleccionada, 0);
+        String nombreMedico = (String) modeloTablaMedicos.getValueAt(filaSeleccionada, 1);
+
+        int opcion = JOptionPane.showConfirmDialog(this,
+            "¿Está seguro de que desea remover al médico:\n" + nombreMedico +
+            "\ndel hospital " + hospitalSeleccionado.getNombreHospital() + "?",
+            "Confirmar remoción",
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.QUESTION_MESSAGE);
+
+        if (opcion == JOptionPane.YES_OPTION) {
+            try {
+                boolean exito = appPrincipal.getHospitalController()
+                    .removerMedicoDeHospital(idMedico, hospitalSeleccionado.getIdHospital());
+
+                if (exito) {
+                    JOptionPane.showMessageDialog(this,
+                        "Médico removido del hospital correctamente.",
+                        "Éxito", JOptionPane.INFORMATION_MESSAGE);
+                    cargarMedicosHospital(hospitalSeleccionado.getIdHospital());
+                } else {
+                    JOptionPane.showMessageDialog(this,
+                        "No se puede remover al médico porque tiene citas futuras activas en este hospital.\n" +
+                        "Cancele o complete las citas antes de remover.",
+                        "Error", JOptionPane.ERROR_MESSAGE);
+                }
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(this,
+                    "Error al remover médico: " + e.getMessage(),
+                    "Error", JOptionPane.ERROR_MESSAGE);
+            }
+        }
     }
 
     /**

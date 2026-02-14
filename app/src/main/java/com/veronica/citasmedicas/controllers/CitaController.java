@@ -1,12 +1,20 @@
 package com.veronica.citasmedicas.controllers;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.veronica.citasmedicas.models.Cita;
+import com.veronica.citasmedicas.models.MedicoHospital;
+import com.veronica.citasmedicas.models.MedicoHospital.DiaSemana;
 import com.veronica.citasmedicas.utils.JPAUtil;
 
 import jakarta.persistence.EntityManager;
@@ -68,7 +76,16 @@ public class CitaController {
         EntityManager em = JPAUtil.getEntityManager();
         try {
             // Verificar que el médico trabaje en ese hospital ese día
-            String diaSemana = fechaHora.getDayOfWeek().toString().toLowerCase();
+            Map<DayOfWeek, DiaSemana> mapaDias = Map.of(
+                DayOfWeek.MONDAY, DiaSemana.lunes,
+                DayOfWeek.TUESDAY, DiaSemana.martes,
+                DayOfWeek.WEDNESDAY, DiaSemana.miercoles,
+                DayOfWeek.THURSDAY, DiaSemana.jueves,
+                DayOfWeek.FRIDAY, DiaSemana.viernes,
+                DayOfWeek.SATURDAY, DiaSemana.sabado,
+                DayOfWeek.SUNDAY, DiaSemana.domingo
+            );
+            DiaSemana diaSemana = mapaDias.get(fechaHora.getDayOfWeek());
             Long countHorarios = em.createQuery(
                 "SELECT COUNT(mh) FROM MedicoHospital mh " +
                 "WHERE mh.medico.idMedico = :idMedico " +
@@ -98,6 +115,71 @@ public class CitaController {
                 .getSingleResult();
 
             return countCitas == 0;
+
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Busca la próxima fecha/hora disponible de un médico en un hospital
+     * @param idMedico ID del médico
+     * @param idHospital ID del hospital
+     * @param desde Fecha/hora a partir de la cual buscar
+     * @return Texto descriptivo de la próxima disponibilidad, o null si no tiene horarios
+     */
+    public String obtenerProximaFechaDisponible(int idMedico, int idHospital, LocalDateTime desde) {
+        EntityManager em = JPAUtil.getEntityManager();
+        try {
+            List<MedicoHospital> horarios = em.createQuery(
+                "SELECT mh FROM MedicoHospital mh " +
+                "WHERE mh.medico.idMedico = :idMedico " +
+                "AND mh.hospital.idHospital = :idHospital " +
+                "ORDER BY mh.horaInicio", MedicoHospital.class)
+                .setParameter("idMedico", idMedico)
+                .setParameter("idHospital", idHospital)
+                .getResultList();
+
+            if (horarios.isEmpty()) {
+                return null;
+            }
+
+            Map<DayOfWeek, DiaSemana> mapaDias = Map.of(
+                DayOfWeek.MONDAY, DiaSemana.lunes,
+                DayOfWeek.TUESDAY, DiaSemana.martes,
+                DayOfWeek.WEDNESDAY, DiaSemana.miercoles,
+                DayOfWeek.THURSDAY, DiaSemana.jueves,
+                DayOfWeek.FRIDAY, DiaSemana.viernes,
+                DayOfWeek.SATURDAY, DiaSemana.sabado,
+                DayOfWeek.SUNDAY, DiaSemana.domingo
+            );
+
+            // Agrupar horarios por día de la semana
+            Map<DiaSemana, List<MedicoHospital>> porDia = new LinkedHashMap<>();
+            for (MedicoHospital mh : horarios) {
+                porDia.computeIfAbsent(mh.getDiaSemana(), k -> new ArrayList<>()).add(mh);
+            }
+
+            // Buscar desde la fecha indicada hasta 30 días adelante
+            LocalDate fecha = desde.toLocalDate();
+            for (int i = 0; i < 30; i++) {
+                DiaSemana dia = mapaDias.get(fecha.getDayOfWeek());
+                if (dia != null && porDia.containsKey(dia)) {
+                    for (MedicoHospital mh : porDia.get(dia)) {
+                        // Si es el mismo día, el horario debe tener tiempo restante
+                        if (fecha.equals(desde.toLocalDate())) {
+                            if (!mh.getHoraFin().isAfter(desde.toLocalTime())) {
+                                continue;
+                            }
+                        }
+                        String nombre = dia.name().substring(0, 1).toUpperCase() + dia.name().substring(1);
+                        return nombre + " " + fecha + " de " + mh.getHoraInicio() + " a " + mh.getHoraFin()
+                            + (mh.getConsultorio() != null ? " (Consultorio " + mh.getConsultorio() + ")" : "");
+                    }
+                }
+                fecha = fecha.plusDays(1);
+            }
+            return null;
 
         } finally {
             em.close();
@@ -165,6 +247,61 @@ public class CitaController {
     }
 
     /**
+     * Cuenta citas por día para un mes, con filtros opcionales de médico y hospital
+     * @param anio Año
+     * @param mes Mes (1-12)
+     * @param idMedico ID del médico (null para todos)
+     * @param idHospital ID del hospital (null para todos)
+     * @return Mapa de fecha → cantidad de citas
+     */
+    public Map<LocalDate, Long> contarCitasPorMes(int anio, int mes, Integer idMedico, Integer idHospital) {
+        EntityManager em = JPAUtil.getEntityManager();
+        try {
+            YearMonth ym = YearMonth.of(anio, mes);
+            LocalDate inicio = ym.atDay(1);
+            LocalDate fin = ym.atEndOfMonth();
+
+            StringBuilder jpql = new StringBuilder(
+                "SELECT DATE(c.fechaHora), COUNT(c) FROM Cita c " +
+                "WHERE DATE(c.fechaHora) BETWEEN :inicio AND :fin");
+            if (idMedico != null) {
+                jpql.append(" AND c.medico.idMedico = :idMedico");
+            }
+            if (idHospital != null) {
+                jpql.append(" AND c.hospital.idHospital = :idHospital");
+            }
+            jpql.append(" GROUP BY DATE(c.fechaHora)");
+
+            var query = em.createQuery(jpql.toString(), Object[].class)
+                .setParameter("inicio", inicio)
+                .setParameter("fin", fin);
+            if (idMedico != null) {
+                query.setParameter("idMedico", idMedico);
+            }
+            if (idHospital != null) {
+                query.setParameter("idHospital", idHospital);
+            }
+
+            Map<LocalDate, Long> resultado = new HashMap<>();
+            for (Object[] row : query.getResultList()) {
+                LocalDate fecha;
+                if (row[0] instanceof LocalDate ld) {
+                    fecha = ld;
+                } else if (row[0] instanceof java.sql.Date sd) {
+                    fecha = sd.toLocalDate();
+                } else {
+                    fecha = LocalDate.parse(row[0].toString());
+                }
+                resultado.put(fecha, (Long) row[1]);
+            }
+            return resultado;
+
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
      * Obtiene citas del médico para un día específico
      * @param idMedico ID del médico
      * @param fecha Fecha de las citas
@@ -185,6 +322,29 @@ public class CitaController {
                 "ORDER BY c.fechaHora", Cita.class)
                 .setParameter("idMedico", idMedico)
                 .setParameter("fecha", localFecha)
+                .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Obtiene todas las citas de una fecha específica
+     * @param fecha Fecha a consultar
+     * @return Lista de citas en esa fecha
+     */
+    public List<Cita> obtenerCitasPorFecha(LocalDate fecha) {
+        EntityManager em = JPAUtil.getEntityManager();
+        try {
+            return em.createQuery(
+                "SELECT c FROM Cita c " +
+                "JOIN FETCH c.paciente " +
+                "JOIN FETCH c.medico " +
+                "JOIN FETCH c.hospital " +
+                "JOIN FETCH c.especialidad " +
+                "WHERE DATE(c.fechaHora) = :fecha " +
+                "ORDER BY c.fechaHora", Cita.class)
+                .setParameter("fecha", fecha)
                 .getResultList();
         } finally {
             em.close();
@@ -325,5 +485,101 @@ public class CitaController {
      */
     public boolean completarCita(int idCita, String notasAdicionales) {
         return actualizarEstadoCita(idCita, Cita.EstadoCita.completada, notasAdicionales);
+    }
+
+    /**
+     * Actualiza los datos de una cita existente
+     * @param cita Cita con datos actualizados
+     * @return Cita actualizada o null si hay conflicto de disponibilidad
+     */
+    public Cita actualizarCita(Cita cita) {
+        EntityManager em = JPAUtil.getEntityManager();
+        EntityTransaction et = em.getTransaction();
+
+        try {
+            et.begin();
+
+            Cita citaOriginal = em.find(Cita.class, cita.getIdCita());
+            if (citaOriginal == null) {
+                return null;
+            }
+
+            // Si cambió fecha/hora o médico, verificar disponibilidad
+            boolean cambioHorario = !citaOriginal.getFechaHora().equals(cita.getFechaHora()) ||
+                                    !citaOriginal.getMedico().getIdMedico().equals(cita.getMedico().getIdMedico()) ||
+                                    !citaOriginal.getHospital().getIdHospital().equals(cita.getHospital().getIdHospital());
+
+            if (cambioHorario) {
+                // Verificar disponibilidad excluyendo la cita actual
+                Long countCitas = em.createQuery(
+                    "SELECT COUNT(c) FROM Cita c " +
+                    "WHERE c.medico.idMedico = :idMedico " +
+                    "AND c.hospital.idHospital = :idHospital " +
+                    "AND c.fechaHora = :fechaHora " +
+                    "AND c.estado IN ('pendiente', 'confirmada') " +
+                    "AND c.idCita != :idCita", Long.class)
+                    .setParameter("idMedico", cita.getMedico().getIdMedico())
+                    .setParameter("idHospital", cita.getHospital().getIdHospital())
+                    .setParameter("fechaHora", cita.getFechaHora())
+                    .setParameter("idCita", cita.getIdCita())
+                    .getSingleResult();
+
+                if (countCitas > 0) {
+                    return null;
+                }
+            }
+
+            Cita citaActualizada = em.merge(cita);
+            et.commit();
+            return citaActualizada;
+
+        } catch (Exception e) {
+            if (et.isActive()) {
+                et.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Elimina una cita y su historial
+     * @param idCita ID de la cita
+     * @return true si se eliminó correctamente, false si está completada
+     */
+    public boolean eliminarCita(int idCita) {
+        EntityManager em = JPAUtil.getEntityManager();
+        EntityTransaction et = em.getTransaction();
+
+        try {
+            et.begin();
+
+            Cita cita = em.find(Cita.class, idCita);
+            if (cita == null) {
+                return false;
+            }
+
+            if (cita.getEstado() == Cita.EstadoCita.completada) {
+                return false;
+            }
+
+            // Eliminar historial de la cita
+            em.createQuery("DELETE FROM HistorialCita hc WHERE hc.cita.idCita = :id")
+                .setParameter("id", idCita)
+                .executeUpdate();
+
+            em.remove(cita);
+            et.commit();
+            return true;
+
+        } catch (Exception e) {
+            if (et.isActive()) {
+                et.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
+        }
     }
 }

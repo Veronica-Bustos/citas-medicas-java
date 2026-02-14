@@ -4,25 +4,31 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.time.LocalDate;
-import java.util.Date;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
-import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
-import javax.swing.SpinnerDateModel;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
 
 import com.veronica.citasmedicas.SistemaCitasApp;
+import com.veronica.citasmedicas.models.Cita;
+import com.veronica.citasmedicas.models.Hospital;
+import com.veronica.citasmedicas.models.Medico;
 
 /**
  * Vista de calendario para visualizar y gestionar citas médicas
@@ -33,8 +39,7 @@ public class VistaCalendarioCitas extends JPanel {
     private SistemaCitasApp appPrincipal;
 
     // Componentes principales
-    // private JCalendar calendario; // JCalendar no disponible, usar JSpinner con fecha
-    private JSpinner spinnerFecha;
+    private PanelCalendarioMes calendarioMes;
     private JTable tablaCitasDia;
     private DefaultTableModel modeloTablaCitas;
 
@@ -54,6 +59,13 @@ public class VistaCalendarioCitas extends JPanel {
     // Fecha seleccionada
     private LocalDate fechaSeleccionada;
 
+    // Lista de citas cargadas para poder obtener el objeto Cita por índice de fila
+    private List<Cita> citasCargadas = new ArrayList<>();
+
+    // Listas de respaldo para mapeo index → ID en los combos
+    private List<Medico> listaMedicos = new ArrayList<>();
+    private List<Hospital> listaHospitales = new ArrayList<>();
+
     public VistaCalendarioCitas(SistemaCitasApp app) {
         this.appPrincipal = app;
         initComponents();
@@ -61,6 +73,8 @@ public class VistaCalendarioCitas extends JPanel {
         cargarFiltros();
         // Cargar citas del día actual
         fechaSeleccionada = LocalDate.now();
+        calendarioMes.setFechaSeleccionada(fechaSeleccionada);
+        actualizarConteosCitas();
         cargarCitasDia(fechaSeleccionada);
     }
 
@@ -82,36 +96,11 @@ public class VistaCalendarioCitas extends JPanel {
         splitPane.setDividerLocation(400);
         splitPane.setResizeWeight(0.6);
 
-        // Panel izquierdo: Selector de fecha
+        // Panel izquierdo: Calendario mensual
         panelCalendario = new JPanel(new BorderLayout());
-        panelCalendario.setBorder(BorderFactory.createTitledBorder("Seleccionar Fecha"));
-
-        JPanel panelSelectorFecha = new JPanel(new FlowLayout(FlowLayout.CENTER));
-        panelSelectorFecha.add(new JLabel("Fecha:"));
-        spinnerFecha = new JSpinner(new SpinnerDateModel());
-        JSpinner.DateEditor dateEditor = new JSpinner.DateEditor(spinnerFecha, "yyyy-MM-dd");
-        spinnerFecha.setEditor(dateEditor);
-        spinnerFecha.setValue(new Date()); // Fecha actual
-        panelSelectorFecha.add(spinnerFecha);
-
-        JButton btnSeleccionarFecha = new JButton("Ver Citas");
-        btnSeleccionarFecha.addActionListener(e -> {
-            Date fechaSeleccionadaDate = (Date) spinnerFecha.getValue();
-            fechaSeleccionada = new java.sql.Date(fechaSeleccionadaDate.getTime()).toLocalDate();
-            cargarCitasDia(fechaSeleccionada);
-        });
-        panelSelectorFecha.add(btnSeleccionarFecha);
-
-        panelCalendario.add(panelSelectorFecha, BorderLayout.CENTER);
-
-        // Información adicional
-        JTextArea infoCalendario = new JTextArea(
-            "Seleccione una fecha y haga clic en 'Ver Citas' para mostrar las citas programadas.\n\n" +
-            "También puede usar los filtros de médico y hospital para refinar los resultados.");
-        infoCalendario.setEditable(false);
-        infoCalendario.setBackground(getBackground());
-        infoCalendario.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-        panelCalendario.add(infoCalendario, BorderLayout.SOUTH);
+        panelCalendario.setBorder(BorderFactory.createTitledBorder("Calendario"));
+        calendarioMes = new PanelCalendarioMes();
+        panelCalendario.add(calendarioMes, BorderLayout.CENTER);
         splitPane.setLeftComponent(panelCalendario);
 
         // Panel derecho: Lista de citas del día
@@ -192,9 +181,22 @@ public class VistaCalendarioCitas extends JPanel {
      * Configura los eventos de los componentes
      */
     private void configurarEventos() {
+        // Eventos del calendario
+        calendarioMes.setOnFechaSeleccionada(fecha -> {
+            fechaSeleccionada = fecha;
+            cargarCitasDia(fecha);
+        });
+        calendarioMes.setOnMesCambiado(mes -> actualizarConteosCitas());
+
         // Eventos de filtros
-        comboFiltroMedico.addActionListener(e -> aplicarFiltros());
-        comboFiltroHospital.addActionListener(e -> aplicarFiltros());
+        comboFiltroMedico.addActionListener(e -> {
+            aplicarFiltros();
+            actualizarConteosCitas();
+        });
+        comboFiltroHospital.addActionListener(e -> {
+            aplicarFiltros();
+            actualizarConteosCitas();
+        });
     }
 
     /**
@@ -203,18 +205,18 @@ public class VistaCalendarioCitas extends JPanel {
     private void cargarFiltros() {
         try {
             // Cargar médicos
-            var medicos = appPrincipal.getMedicoController().listarMedicos();
+            listaMedicos = appPrincipal.getMedicoController().listarMedicos();
             comboFiltroMedico.removeAllItems();
             comboFiltroMedico.addItem("Todos");
-            for (var medico : medicos) {
+            for (var medico : listaMedicos) {
                 comboFiltroMedico.addItem(medico.getNombre() + " " + medico.getApellido());
             }
 
             // Cargar hospitales
-            var hospitales = appPrincipal.getHospitalController().listarHospitales();
+            listaHospitales = appPrincipal.getHospitalController().listarHospitales();
             comboFiltroHospital.removeAllItems();
             comboFiltroHospital.addItem("Todos");
-            for (var hospital : hospitales) {
+            for (var hospital : listaHospitales) {
                 comboFiltroHospital.addItem(hospital.getNombreHospital());
             }
 
@@ -227,19 +229,58 @@ public class VistaCalendarioCitas extends JPanel {
     }
 
     /**
+     * Actualiza los badges de conteo de citas en el calendario mensual
+     */
+    private void actualizarConteosCitas() {
+        try {
+            YearMonth mes = calendarioMes.getMesActual();
+            Integer idMedico = obtenerIdMedicoFiltro();
+            Integer idHospital = obtenerIdHospitalFiltro();
+
+            Map<LocalDate, Long> conteos = appPrincipal.getCitaController()
+                .contarCitasPorMes(mes.getYear(), mes.getMonthValue(), idMedico, idHospital);
+            calendarioMes.setConteosCitas(conteos);
+        } catch (Exception e) {
+            calendarioMes.setConteosCitas(Collections.emptyMap());
+        }
+    }
+
+    /**
+     * Obtiene el ID del médico seleccionado en el filtro, o null si es "Todos"
+     */
+    private Integer obtenerIdMedicoFiltro() {
+        int idx = comboFiltroMedico.getSelectedIndex();
+        if (idx > 0 && idx - 1 < listaMedicos.size()) {
+            return listaMedicos.get(idx - 1).getIdMedico();
+        }
+        return null;
+    }
+
+    /**
+     * Obtiene el ID del hospital seleccionado en el filtro, o null si es "Todos"
+     */
+    private Integer obtenerIdHospitalFiltro() {
+        int idx = comboFiltroHospital.getSelectedIndex();
+        if (idx > 0 && idx - 1 < listaHospitales.size()) {
+            return listaHospitales.get(idx - 1).getIdHospital();
+        }
+        return null;
+    }
+
+    /**
      * Carga las citas del día seleccionado
      */
     private void cargarCitasDia(LocalDate fecha) {
         try {
             // Obtener todas las citas del día
-            java.sql.Date sqlDate = java.sql.Date.valueOf(fecha);
-            var todasCitas = appPrincipal.getCitaController().obtenerCitasPorMedico(0, sqlDate); // ID 0 para obtener todas
+            var todasCitas = appPrincipal.getCitaController().obtenerCitasPorFecha(fecha);
 
             // Aplicar filtros
             String filtroMedico = (String) comboFiltroMedico.getSelectedItem();
             String filtroHospital = (String) comboFiltroHospital.getSelectedItem();
 
             modeloTablaCitas.setRowCount(0);
+            citasCargadas.clear();
 
             for (var cita : todasCitas) {
                 // Aplicar filtros
@@ -259,6 +300,7 @@ public class VistaCalendarioCitas extends JPanel {
                 }
 
                 if (mostrarCita) {
+                    citasCargadas.add(cita);
                     Object[] fila = {
                         cita.getFechaHora().toLocalTime().toString(),
                         cita.getPaciente().getNombre() + " " + cita.getPaciente().getApellido(),
@@ -297,15 +339,13 @@ public class VistaCalendarioCitas extends JPanel {
      * Abre la vista para programar una nueva cita
      */
     private void abrirProgramarCita() {
-        // Cambiar a la vista de programación de citas
-        appPrincipal.mostrarVista(SistemaCitasApp.VISTA_CALENDARIO); // Por ahora queda en la misma vista
-
-        JOptionPane.showMessageDialog(this,
-            "Funcionalidad de programar cita próximamente disponible.\n" +
-            "Use el menú Gestión > Pacientes para gestionar pacientes,\n" +
-            "y Gestión > Médicos para gestionar médicos.",
-            "Próximamente",
-            JOptionPane.INFORMATION_MESSAGE);
+        JFrame parent = (JFrame) SwingUtilities.getWindowAncestor(this);
+        VistaFormularioCita dialogo = new VistaFormularioCita(parent, appPrincipal, null);
+        dialogo.setVisible(true);
+        if (dialogo.isGuardadoExitoso()) {
+            cargarCitasDia(fechaSeleccionada);
+            actualizarConteosCitas();
+        }
     }
 
     /**
@@ -313,14 +353,32 @@ public class VistaCalendarioCitas extends JPanel {
      */
     private void editarCitaSeleccionada() {
         int filaSeleccionada = tablaCitasDia.getSelectedRow();
-        if (filaSeleccionada < 0) {
+        if (filaSeleccionada < 0 || filaSeleccionada >= citasCargadas.size()) {
             return;
         }
 
-        JOptionPane.showMessageDialog(this,
-            "Funcionalidad de editar cita próximamente disponible.",
-            "Próximamente",
-            JOptionPane.INFORMATION_MESSAGE);
+        try {
+            Cita cita = citasCargadas.get(filaSeleccionada);
+            // Recargar desde BD para tener datos completos
+            Cita citaCompleta = appPrincipal.getCitaController().buscarPorId(cita.getIdCita());
+            if (citaCompleta == null) {
+                JOptionPane.showMessageDialog(this, "Cita no encontrada.",
+                    "Error", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            JFrame parent = (JFrame) SwingUtilities.getWindowAncestor(this);
+            VistaFormularioCita dialogo = new VistaFormularioCita(parent, appPrincipal, citaCompleta);
+            dialogo.setVisible(true);
+            if (dialogo.isGuardadoExitoso()) {
+                cargarCitasDia(fechaSeleccionada);
+                actualizarConteosCitas();
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this,
+                "Error al editar cita: " + e.getMessage(),
+                "Error", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     /**
@@ -346,10 +404,25 @@ public class VistaCalendarioCitas extends JPanel {
             JOptionPane.QUESTION_MESSAGE);
 
         if (opcion == JOptionPane.YES_OPTION) {
-            JOptionPane.showMessageDialog(this,
-                "Funcionalidad de eliminar cita próximamente disponible.",
-                "Próximamente",
-                JOptionPane.INFORMATION_MESSAGE);
+            try {
+                Cita cita = citasCargadas.get(filaSeleccionada);
+                boolean eliminada = appPrincipal.getCitaController().eliminarCita(cita.getIdCita());
+                if (eliminada) {
+                    JOptionPane.showMessageDialog(this,
+                        "Cita eliminada correctamente.",
+                        "Éxito", JOptionPane.INFORMATION_MESSAGE);
+                    cargarCitasDia(fechaSeleccionada);
+                    actualizarConteosCitas();
+                } else {
+                    JOptionPane.showMessageDialog(this,
+                        "No se puede eliminar una cita completada.",
+                        "Error", JOptionPane.ERROR_MESSAGE);
+                }
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(this,
+                    "Error al eliminar cita: " + e.getMessage(),
+                    "Error", JOptionPane.ERROR_MESSAGE);
+            }
         }
     }
 
@@ -361,6 +434,7 @@ public class VistaCalendarioCitas extends JPanel {
         if (fechaSeleccionada != null) {
             cargarCitasDia(fechaSeleccionada);
         }
+        actualizarConteosCitas();
     }
 
     /**
@@ -368,7 +442,9 @@ public class VistaCalendarioCitas extends JPanel {
      */
     public void setFechaSeleccionada(LocalDate fecha) {
         this.fechaSeleccionada = fecha;
-        spinnerFecha.setValue(java.sql.Date.valueOf(fecha));
+        calendarioMes.setMes(YearMonth.from(fecha));
+        calendarioMes.setFechaSeleccionada(fecha);
+        actualizarConteosCitas();
         cargarCitasDia(fecha);
     }
 

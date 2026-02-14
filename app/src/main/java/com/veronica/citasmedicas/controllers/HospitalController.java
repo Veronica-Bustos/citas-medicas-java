@@ -1,5 +1,6 @@
 package com.veronica.citasmedicas.controllers;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 
@@ -157,6 +158,55 @@ public class HospitalController {
                 "ORDER BY h.nombreHospital", Object[].class)
                 .setParameter("fecha", sqlDate.toLocalDate())
                 .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Remueve un médico del hospital eliminando todos sus horarios
+     * @param idMedico ID del médico
+     * @param idHospital ID del hospital
+     * @return true si se removió, false si tiene citas futuras activas
+     */
+    public boolean removerMedicoDeHospital(int idMedico, int idHospital) {
+        EntityManager em = JPAUtil.getEntityManager();
+        EntityTransaction et = em.getTransaction();
+
+        try {
+            et.begin();
+
+            // Verificar que no haya citas futuras activas
+            Long citasFuturas = em.createQuery(
+                "SELECT COUNT(c) FROM Cita c " +
+                "WHERE c.medico.idMedico = :idMedico " +
+                "AND c.hospital.idHospital = :idHospital " +
+                "AND c.fechaHora > :ahora " +
+                "AND c.estado IN ('pendiente', 'confirmada')", Long.class)
+                .setParameter("idMedico", idMedico)
+                .setParameter("idHospital", idHospital)
+                .setParameter("ahora", LocalDateTime.now())
+                .getSingleResult();
+
+            if (citasFuturas > 0) {
+                return false;
+            }
+
+            em.createQuery(
+                "DELETE FROM MedicoHospital mh " +
+                "WHERE mh.medico.idMedico = :idMedico AND mh.hospital.idHospital = :idHospital")
+                .setParameter("idMedico", idMedico)
+                .setParameter("idHospital", idHospital)
+                .executeUpdate();
+
+            et.commit();
+            return true;
+
+        } catch (Exception e) {
+            if (et.isActive()) {
+                et.rollback();
+            }
+            throw e;
         } finally {
             em.close();
         }

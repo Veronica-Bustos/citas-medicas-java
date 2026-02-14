@@ -274,11 +274,12 @@ public class VistaListaMedicos extends JPanel {
      * Abre el formulario para crear un nuevo médico
      */
     private void abrirFormularioNuevoMedico() {
-        // TODO: Implementar VistaFormularioMedico
-        JOptionPane.showMessageDialog(this,
-            "Funcionalidad de crear médico próximamente disponible.",
-            "Próximamente",
-            JOptionPane.INFORMATION_MESSAGE);
+        JFrame parent = (JFrame) SwingUtilities.getWindowAncestor(this);
+        VistaFormularioMedico dialogo = new VistaFormularioMedico(parent, appPrincipal, null);
+        dialogo.setVisible(true);
+        if (dialogo.isGuardadoExitoso()) {
+            cargarMedicos();
+        }
     }
 
     /**
@@ -290,11 +291,26 @@ public class VistaListaMedicos extends JPanel {
             return;
         }
 
-        // TODO: Implementar edición de médico
-        JOptionPane.showMessageDialog(this,
-            "Funcionalidad de editar médico próximamente disponible.",
-            "Próximamente",
-            JOptionPane.INFORMATION_MESSAGE);
+        try {
+            int idMedico = (Integer) modeloTabla.getValueAt(filaSeleccionada, 0);
+            Medico medico = appPrincipal.getMedicoController().buscarPorId(idMedico);
+            if (medico == null) {
+                JOptionPane.showMessageDialog(this, "Médico no encontrado.",
+                    "Error", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            JFrame parent = (JFrame) SwingUtilities.getWindowAncestor(this);
+            VistaFormularioMedico dialogo = new VistaFormularioMedico(parent, appPrincipal, medico);
+            dialogo.setVisible(true);
+            if (dialogo.isGuardadoExitoso()) {
+                cargarMedicos();
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this,
+                "Error al editar médico: " + e.getMessage(),
+                "Error", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     /**
@@ -319,20 +335,17 @@ public class VistaListaMedicos extends JPanel {
 
         if (opcion == JOptionPane.YES_OPTION) {
             try {
-                // Nota: La eliminación de médicos debería ser cuidadosa
-                // Por ahora, solo verificamos que existe
-                Medico medico = appPrincipal.getMedicoController().buscarPorId(idMedico);
-                if (medico != null) {
+                boolean eliminado = appPrincipal.getMedicoController().eliminarMedico(idMedico);
+                if (eliminado) {
                     JOptionPane.showMessageDialog(this,
-                        "La eliminación de médicos requiere implementación adicional.\n" +
-                        "Por favor contacte al administrador del sistema.",
-                        "Funcionalidad pendiente",
-                        JOptionPane.WARNING_MESSAGE);
+                        "Médico eliminado correctamente.",
+                        "Éxito", JOptionPane.INFORMATION_MESSAGE);
+                    cargarMedicos();
                 } else {
                     JOptionPane.showMessageDialog(this,
-                        "Médico no encontrado.",
-                        "Error",
-                        JOptionPane.ERROR_MESSAGE);
+                        "No se puede eliminar el médico porque tiene citas activas (pendientes o confirmadas).\n" +
+                        "Cancele o complete las citas antes de eliminar.",
+                        "Error", JOptionPane.ERROR_MESSAGE);
                 }
             } catch (Exception e) {
                 JOptionPane.showMessageDialog(this,
@@ -380,12 +393,12 @@ public class VistaListaMedicos extends JPanel {
         String nombreMedico = (String) modeloTabla.getValueAt(filaSeleccionada, 1) + " " +
                              (String) modeloTabla.getValueAt(filaSeleccionada, 2);
 
-        // TODO: Implementar diálogo de gestión de especialidades
-        JOptionPane.showMessageDialog(this,
-            "Gestión de especialidades para " + nombreMedico + "\n\n" +
-            "Funcionalidad próximamente disponible.",
-            "Próximamente",
-            JOptionPane.INFORMATION_MESSAGE);
+        JFrame parent = (JFrame) SwingUtilities.getWindowAncestor(this);
+        DialogoGestionEspecialidades dialogo = new DialogoGestionEspecialidades(parent, appPrincipal, idMedico, nombreMedico);
+        dialogo.setVisible(true);
+        if (dialogo.isHuboCambios()) {
+            cargarMedicos();
+        }
     }
 
     /**
@@ -401,12 +414,12 @@ public class VistaListaMedicos extends JPanel {
         String nombreMedico = (String) modeloTabla.getValueAt(filaSeleccionada, 1) + " " +
                              (String) modeloTabla.getValueAt(filaSeleccionada, 2);
 
-        // TODO: Implementar diálogo de gestión de horarios
-        JOptionPane.showMessageDialog(this,
-            "Gestión de horarios para " + nombreMedico + "\n\n" +
-            "Funcionalidad próximamente disponible.",
-            "Próximamente",
-            JOptionPane.INFORMATION_MESSAGE);
+        JFrame parent = (JFrame) SwingUtilities.getWindowAncestor(this);
+        DialogoGestionHorarios dialogo = new DialogoGestionHorarios(parent, appPrincipal, idMedico, nombreMedico);
+        dialogo.setVisible(true);
+        if (dialogo.isHuboCambios()) {
+            cargarMedicos();
+        }
     }
 
     /**

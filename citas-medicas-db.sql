@@ -165,8 +165,8 @@ BEFORE DELETE ON citas
 FOR EACH ROW
 BEGIN
     INSERT INTO historial_citas (id_cita, estado_anterior, estado_nuevo, notas_cambio)
-    VALUES (OLD.id_cita, OLD.estado, 'eliminada', 
-            CONCAT('Cita eliminada. Último estado: ', OLD.estado, 
+    VALUES (OLD.id_cita, OLD.estado, 'cancelada',
+            CONCAT('Cita eliminada del sistema. Último estado: ', OLD.estado,
                    '. Motivo: ', IFNULL(OLD.motivo, 'Sin motivo')));
 END$$
 
@@ -341,38 +341,39 @@ INSERT INTO seguros_medicos (id_seguro, id_paciente, nombre_seguro, numero_poliz
 (10, 19, 'EPS Sura', 'SUR012345', '2025-09-01', '2026-08-31', 'Cobertura básica, consultas, urgencias', true);
 
 -- Insertar citas (30 citas con fechas futuras feb-mar 2026)
+-- Fechas verificadas contra horarios de medico_hospital para cada médico
 INSERT INTO citas (id_cita, id_paciente, id_medico, id_hospital, id_especialidad, fecha_hora, duracion_minutos, estado, motivo, notas, costo) VALUES
 -- Febrero 2026
 (1, 1, 1, 1, 1, '2026-02-16 09:00:00', 30, 'confirmada', 'Consulta general por dolor de cabeza persistente', 'Paciente con antecedentes de migraña', 50000.00),
 (2, 2, 4, 1, 4, '2026-02-16 10:00:00', 30, 'confirmada', 'Control prenatal - semana 20', 'Embarazo sin complicaciones', 80000.00),
-(3, 3, 5, 2, 7, '2026-02-17 09:00:00', 30, 'pendiente', 'Dolor en rodilla derecha después de ejercicio', 'Paciente deportista', 70000.00),
+(3, 3, 5, 2, 7, '2026-02-18 09:00:00', 30, 'pendiente', 'Dolor en rodilla derecha después de ejercicio', 'Paciente deportista', 70000.00),
 (4, 4, 6, 2, 5, '2026-02-17 10:00:00', 30, 'confirmada', 'Revisión de lunares en espalda', 'Control anual de dermatología', 60000.00),
-(5, 5, 9, 3, 2, '2026-02-18 09:00:00', 30, 'pendiente', 'Control de hipertensión arterial', 'Paciente con tratamiento crónico', 90000.00),
+(5, 5, 9, 3, 2, '2026-02-17 09:00:00', 30, 'pendiente', 'Control de hipertensión arterial', 'Paciente con tratamiento crónico', 90000.00),
 (6, 6, 10, 3, 3, '2026-02-18 10:00:00', 30, 'confirmada', 'Consulta pediátrica - niño de 5 años', 'Control de crecimiento y desarrollo', 50000.00),
-(7, 7, 13, 4, 1, '2026-02-19 09:00:00', 30, 'pendiente', 'Consulta general por fatiga', 'Paciente requiere exámenes de sangre', 50000.00),
+(7, 7, 13, 4, 1, '2026-02-18 09:00:00', 30, 'pendiente', 'Consulta general por fatiga', 'Paciente requiere exámenes de sangre', 50000.00),
 (8, 8, 14, 4, 4, '2026-02-19 10:00:00', 30, 'confirmada', 'Control ginecológico anual', 'Papanicolau y examen de mama', 80000.00),
-(9, 9, 2, 1, 2, '2026-02-20 09:00:00', 30, 'pendiente', 'Dolor en el pecho ocasional', 'Requiere electrocardiograma', 100000.00),
-(10, 10, 3, 1, 3, '2026-02-20 10:00:00', 30, 'confirmada', 'Consulta por fiebre en niño de 8 años', 'Posible infección viral', 50000.00),
-(11, 11, 7, 2, 6, '2026-02-21 09:00:00', 30, 'pendiente', 'Dificultad para ver de cerca', 'Posible presbicia', 70000.00),
-(12, 12, 8, 2, 8, '2026-02-21 10:00:00', 30, 'confirmada', 'Consultas por dolores de cabeza frecuentes', 'Posible migraña crónica', 90000.00),
-(13, 13, 11, 3, 9, '2026-02-23 09:00:00', 45, 'pendiente', 'Primera consulta psiquiatría - ansiedad', 'Evaluación inicial', 120000.00),
+(9, 9, 2, 1, 2, '2026-02-19 09:00:00', 30, 'pendiente', 'Dolor en el pecho ocasional', 'Requiere electrocardiograma', 100000.00),
+(10, 10, 3, 1, 3, '2026-02-19 15:00:00', 30, 'confirmada', 'Consulta por fiebre en niño de 8 años', 'Posible infección viral', 50000.00),
+(11, 11, 7, 2, 6, '2026-02-20 15:00:00', 30, 'pendiente', 'Dificultad para ver de cerca', 'Posible presbicia', 70000.00),
+(12, 12, 8, 2, 8, '2026-02-19 15:00:00', 30, 'confirmada', 'Consultas por dolores de cabeza frecuentes', 'Posible migraña crónica', 90000.00),
+(13, 13, 11, 3, 9, '2026-02-24 15:00:00', 45, 'pendiente', 'Primera consulta psiquiatría - ansiedad', 'Evaluación inicial', 120000.00),
 (14, 14, 12, 3, 10, '2026-02-23 10:00:00', 30, 'confirmada', 'Dolor de oído persistente', 'Posible otitis media', 60000.00),
-(15, 15, 15, 4, 5, '2026-02-24 15:00:00', 30, 'pendiente', 'Erupción cutánea en brazos', 'Posible dermatitis alérgica', 60000.00),
+(15, 15, 15, 4, 5, '2026-02-25 15:00:00', 30, 'pendiente', 'Erupción cutánea en brazos', 'Posible dermatitis alérgica', 60000.00),
 -- Marzo 2026
-(16, 16, 16, 4, 6, '2026-03-02 15:00:00', 30, 'confirmada', 'Control de miopía', 'Cambio de lentes de contacto', 70000.00),
+(16, 16, 16, 4, 6, '2026-03-03 15:00:00', 30, 'confirmada', 'Control de miopía', 'Cambio de lentes de contacto', 70000.00),
 (17, 17, 1, 1, 1, '2026-03-02 09:00:00', 30, 'pendiente', 'Consulta general - tos persistente', 'Más de 3 semanas con tos', 50000.00),
-(18, 18, 4, 1, 4, '2026-03-03 09:00:00', 30, 'confirmada', 'Control prenatal - semana 24', 'Embarazo controlado', 80000.00),
-(19, 19, 5, 2, 7, '2026-03-03 09:00:00', 30, 'pendiente', 'Dolor lumbar crónico', 'Requiere evaluación de columna', 70000.00),
-(20, 20, 6, 2, 5, '2026-03-04 09:00:00', 30, 'confirmada', 'Acné facial severo', 'Tratamiento dermatológico', 60000.00),
-(21, 21, 9, 3, 2, '2026-03-04 09:00:00', 30, 'pendiente', 'Segunda opinión cardiológica', 'Arritmia detectada', 100000.00),
-(22, 22, 10, 3, 3, '2026-03-05 09:00:00', 30, 'confirmada', 'Control pediátrico - bebé de 6 meses', 'Vacunación y control', 50000.00),
-(23, 23, 13, 4, 1, '2026-03-05 09:00:00', 30, 'pendiente', 'Chequeo médico general', 'Examen laboral requerido', 50000.00),
-(24, 24, 14, 4, 4, '2026-03-06 09:00:00', 30, 'confirmada', 'Consulta por irregularidades menstruales', 'Evaluación hormonal', 80000.00),
-(25, 25, 2, 1, 2, '2026-03-06 15:00:00', 30, 'pendiente', 'Control cardiología - seguimiento', 'Paciente con arritmia controlada', 90000.00),
-(26, 1, 3, 1, 3, '2026-03-09 15:00:00', 30, 'confirmada', 'Consulta pediátrica hijo de 10 años', 'Control anual', 50000.00),
+(18, 18, 4, 1, 4, '2026-03-02 09:00:00', 30, 'confirmada', 'Control prenatal - semana 24', 'Embarazo controlado', 80000.00),
+(19, 19, 5, 2, 7, '2026-03-04 09:00:00', 30, 'pendiente', 'Dolor lumbar crónico', 'Requiere evaluación de columna', 70000.00),
+(20, 20, 6, 2, 5, '2026-03-05 09:00:00', 30, 'confirmada', 'Acné facial severo', 'Tratamiento dermatológico', 60000.00),
+(21, 21, 9, 3, 2, '2026-03-03 09:00:00', 30, 'pendiente', 'Segunda opinión cardiológica', 'Arritmia detectada', 100000.00),
+(22, 22, 10, 3, 3, '2026-03-04 09:00:00', 30, 'confirmada', 'Control pediátrico - bebé de 6 meses', 'Vacunación y control', 50000.00),
+(23, 23, 13, 4, 1, '2026-03-04 09:00:00', 30, 'pendiente', 'Chequeo médico general', 'Examen laboral requerido', 50000.00),
+(24, 24, 14, 4, 4, '2026-03-05 09:00:00', 30, 'confirmada', 'Consulta por irregularidades menstruales', 'Evaluación hormonal', 80000.00),
+(25, 25, 2, 1, 2, '2026-03-09 15:00:00', 30, 'pendiente', 'Control cardiología - seguimiento', 'Paciente con arritmia controlada', 90000.00),
+(26, 1, 3, 1, 3, '2026-03-10 15:00:00', 30, 'confirmada', 'Consulta pediátrica hijo de 10 años', 'Control anual', 50000.00),
 (27, 3, 7, 2, 6, '2026-03-09 15:00:00', 30, 'pendiente', 'Cansancio visual por trabajo en computadora', 'Evaluación visual completa', 70000.00),
 (28, 5, 11, 3, 9, '2026-03-10 15:00:00', 45, 'confirmada', 'Seguimiento tratamiento ansiedad', 'Control mensual', 120000.00),
 (29, 7, 8, 2, 8, '2026-03-10 15:00:00', 30, 'pendiente', 'Hormigueo en manos', 'Posible síndrome del túnel carpiano', 90000.00),
-(30, 9, 12, 3, 10, '2026-03-11 09:00:00', 30, 'confirmada', 'Problemas de sinusitis crónica', 'Evaluación para posible cirugía', 60000.00);
+(30, 9, 12, 3, 10, '2026-03-11 15:00:00', 30, 'confirmada', 'Problemas de sinusitis crónica', 'Evaluación para posible cirugía', 60000.00);
 
 -- Fin del script de creación de la base de datos de citas médicas
